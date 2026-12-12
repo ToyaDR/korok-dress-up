@@ -3,8 +3,12 @@ extends Node2D
 ## is set. Everything else goes in a slot, either on the body or on something
 ## already placed. Example: the nose slot on a face.
 ##
-## Each placed thing is a layer that is a child of whatever it's placed on.
-## This is ensures that removing a face removes its nose with it.
+## An Instance is a config entry, like the green-spearhead face. A Layer is an
+## instance drawn on the korok, with its own values, like a blue nose. Layers
+## are children of what they're placed on and named after their slot, so a
+## face's nose is at "face/nose" and is removed with the face.
+##
+## Inspect with `describe()` or `layer_at("face/nose").values`.
 
 ## Emitted after anything is placed, so the UI can follow along. For example,
 ## the nose panel can show the new face's nose.
@@ -14,16 +18,60 @@ signal placed(instance: KorokConfig.Instance, holder: KorokConfig.Instance)
 ## the nose panel can show the new face's nose.
 signal removed(instance: KorokConfig.Instance, holder: KorokConfig.Instance)
 
+## One placed thing, drawn as a sprite.
 class Layer extends Sprite2D:
+  ## The config entry this layer draws.
   var instance: KorokConfig.Instance
+
+  ## This layer's values, like { "color": "blue" }.
   var values: Dictionary
 
   ## False for something put in automatically as a slot's default. Defaults
   ## are not carried over to a new body, so they are made again from it.
   var chosen: bool
 
+  ## e.g. "face/nose: nose { "color": "blue" }, default".
+  func _to_string() -> String:
+    var how := "chosen" if chosen else "default"
+    return "%s: %s %s, %s" % [_slot_path(), instance.id, values, how]
+
+  func _slot_path() -> String:
+    var parent := get_parent() as Layer
+    if parent == null:
+      return "body"
+
+    if not (parent.get_parent() is Layer):
+      return name
+
+    return "%s/%s" % [parent._slot_path(), name]
+
 
 var _body: Layer
+
+
+## The layer at a slot path like "face/nose", or null.
+func layer_at(slot_path: String) -> Layer:
+  if _body == null:
+    return null
+
+  return _body.get_node_or_null(NodePath(slot_path))
+
+
+## Every layer, one per line, indented under its holder.
+func describe() -> String:
+  if _body == null:
+    return "(no body)"
+
+  var lines: Array[String] = []
+  _describe_into(_body, "", lines)
+  return "\n".join(lines)
+
+
+func _describe_into(layer: Layer, indent: String, lines: Array[String]) -> void:
+  lines.append(indent + str(layer))
+  for child in layer.get_children():
+    if child is Layer:
+      _describe_into(child, indent + "  ", lines)
 
 
 ## Swaps the body. Whatever the player placed on the old body moves to the new
@@ -41,9 +89,11 @@ func set_body(body: KorokConfig.Instance, values: Dictionary) -> void:
       if child.name == "face":
         existing_face = child
 
+    KorokLog.debug("leaving %s, carrying %s" % [_body, carried.map(func(layer: Layer) -> String: return str(layer))])
     remove_child(_body)
     _body.queue_free()
 
+  KorokLog.info("body is now %s %s" % [body.id, values])
   _body = _make_layer(body, values, null, null)
   _body.name = "Body"
   _body.chosen = true
@@ -57,6 +107,7 @@ func set_body(body: KorokConfig.Instance, values: Dictionary) -> void:
   # Make sure we start with a face
   if not existing_face:
     var face: KorokConfig.Instance = _face_from_body(body)
+    KorokLog.debug("no face to carry over, so starting with %s" % face.id)
     place(face, _values_from_body(face))
 
   for layer in carried:
@@ -103,6 +154,7 @@ func place(instance: KorokConfig.Instance, values: Dictionary, preferred_slot :=
 
   var placement := _find_slot_placement(instance.category, preferred_slot)
   if not Placement.exists(placement):
+    KorokLog.warn("no slot takes %s %s" % [instance.category, instance.id])
     return null
 
   var holder := placement.holder
@@ -110,6 +162,7 @@ func place(instance: KorokConfig.Instance, values: Dictionary, preferred_slot :=
 
   var old := holder.get_node_or_null(NodePath(slot.name))
   if old != null:
+    KorokLog.info("removed %s" % old)
     holder.remove_child(old)
     old.queue_free()
     removed.emit(old, holder.instance)
@@ -117,6 +170,7 @@ func place(instance: KorokConfig.Instance, values: Dictionary, preferred_slot :=
   var layer := _make_layer(instance, values, holder, slot)
   layer.chosen = chosen
   holder.add_child(layer)
+  KorokLog.info("placed %s on %s" % [layer, holder.instance.id])
   placed.emit(instance, holder.instance)
 
   for own_slot in instance.slots.values():
@@ -141,6 +195,7 @@ func remove(parent_instance: KorokConfig.Instance, slot_to_remove: String) -> La
   if current_to_remove == null:
     return null
 
+  KorokLog.info("removed %s" % current_to_remove)
   holder.remove_child(current_to_remove)
   current_to_remove.queue_free()
 
@@ -203,6 +258,9 @@ func _find_slot_placement(category: String, preferred_slot: String) -> Placement
       if child is Layer:
         to_visit.append(child)
 
+  KorokLog.debug("slots that take %s: %s (preferred: '%s')" % [category,
+    candidates.map(func(c: Placement) -> String: return "%s.%s" % [c.holder.instance.id, c.slot.name]),
+    preferred_slot])
   for candidate in candidates:
     if candidate.slot.name == preferred_slot:
       return candidate
@@ -235,8 +293,13 @@ func _make_layer(instance: KorokConfig.Instance, values: Dictionary, holder: Lay
   if holder != null:
     picture_values["holder"] = holder.instance.id
 
-  layer.texture = load(instance.texture_path(picture_values))
+  var path := instance.texture_path(picture_values)
+  layer.texture = load(path)
+  if layer.texture == null:
+    KorokLog.warn("%s has no texture at %s" % [instance.id, path])
+
   layer.self_modulate = instance.tint_for(values)
+  KorokLog.debug("%s: texture %s, tint %s" % [instance.id, path, layer.self_modulate.to_html(false)])
   if slot == null:
     return layer
 
@@ -265,6 +328,8 @@ func _put_on_slot(layer: Layer, slot: KorokConfig.Slot, anchor: KorokConfig.Anch
   layer.position = slot.position - _body.texture.get_size() / 2
   layer.rotation_degrees = slot.rotation - anchor.rotation
   layer.scale = Vector2.ONE * layer.instance.scale
+  KorokLog.debug("%s on %s at %s: anchor %s, turned %s°, scale %s" % [
+    layer.instance.id, slot.name, slot.position, anchor.point, layer.rotation_degrees, layer.scale.x])
 
 
 # design thoughts

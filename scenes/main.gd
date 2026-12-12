@@ -39,7 +39,7 @@ func _instances_to_options(instances: Array[KorokConfig.Instance]) -> Array[Opti
 # Called when the node enters the scene tree for the first time.
 func _ready() -> void:
   config = KorokConfig.load_resources()
-  print(JSON.stringify(config.to_dict(), "  "))
+  KorokLog.debug("config:\n" + JSON.stringify(config.to_dict(), "  "))
 
   # set up the collapsible sections to render the options
   var body_instances: Array[KorokConfig.Instance] = []
@@ -50,6 +50,8 @@ func _ready() -> void:
   # TODO: collapse or disable the face, nose and held item panels until a body
   # is picked, and the nose panel until a face is. Then drop this starting body.
   $Korok.set_body(body_options[0].instance, body_options[0].values)
+
+  KorokLog.info("korok starts as:\n" + $Korok.describe())
 
   # Only what the player can pick gets a panel. Noses are still in the config,
   # because every face gets one put in automatically.
@@ -78,8 +80,11 @@ func add_section(title: String, options: Array[Option], _source: String) -> void
 
   panel.option_selected.connect(
     func(option: Option) -> void:
+      KorokLog.info("picked %s %s" % [option.instance.id, option.values])
       if option.instance.category == "body":
         $Korok.set_body(option.instance, option.values)
       else:
         $Korok.place(option.instance, option.values)
+
+      KorokLog.info("korok is now:\n" + $Korok.describe())
   )

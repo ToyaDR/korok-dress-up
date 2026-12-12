@@ -14,6 +14,8 @@ class_name KorokConfig extends Resource
 ##     print(item.id, item.texture_path())
 ## [/codeblock]
 ##
+## Terms are defined in the README next to this file.
+##
 ## Bodies, body parts and items are all an Instance, because they have the same
 ## form in the config. An Instance already includes what its group and its
 ## category give it, so the game never has to look those up.
@@ -458,7 +460,7 @@ static func load_resources() -> KorokConfig:
   var text := FileAccess.get_file_as_string("res://config/korok.yaml")
   var result := YAML.parse(text)
   if result.has_error():
-    push_error(result.get_error())
+    KorokLog.error("korok.yaml is not valid YAML: %s" % result.get_error())
     return
 
   var data = result.get_data()
@@ -470,13 +472,14 @@ static func load_resources() -> KorokConfig:
 static func build_items(data: Dictionary) -> void:
   var checked := ConfigSchema.validate(data)
   if not checked.ok():
-    push_error(checked.error)
+    KorokLog.error("korok.yaml has the wrong form: %s" % checked.error)
     return
 
   var errors := ConfigReferences.check(data)
   if not errors.is_empty():
     for error in errors:
-      push_error(error)
+      KorokLog.error("korok.yaml: %s" % error)
     return
 
   config = KorokConfig.from_dict(data)
+  KorokLog.info("loaded korok.yaml: %d bodies, categories %s" % [config.bodies.size(), config.categories.keys()])
