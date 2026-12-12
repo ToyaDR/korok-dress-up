@@ -1,4 +1,4 @@
-class_name KorokConfig
+class_name KorokConfig extends Resource
 ## The korok config as typed objects, built from the dictionary the YAML
 ## parser returns.
 ##
@@ -324,6 +324,10 @@ class Instance:
   var has_grip: bool
   var grip: Vector2
 
+  ## False when the player never picks it, like a nose, which only ever
+  ## arrives as a face's default. It gets no tile in the picker panels.
+  var selectable: bool = true
+
   ## Fills in the texture's placeholders. `values` has one entry per
   ## placeholder other than {id}, for example
   ## { "holder": "red-chevron", "color": "blue" }.
@@ -378,6 +382,8 @@ class Instance:
     if instance.has_grip:
       instance.grip = KorokConfig.to_vector(fields.grip)
 
+    instance.selectable = fields.get("selectable", true)
+
     return instance
 
   func to_dict() -> Dictionary:
@@ -392,7 +398,42 @@ class Instance:
     if has_grip:
       plain["grip"] = KorokConfig.from_vector(grip)
 
+    if not selectable:
+      plain["selectable"] = false
+
     if tint != null:
       plain["tint"] = tint.name
 
     return plain
+
+static var config: KorokConfig
+
+static func load_resources() -> KorokConfig:
+  if config:
+    return config
+
+  var text := FileAccess.get_file_as_string("res://config/korok.yaml")
+  var result := YAML.parse(text)
+  if result.has_error():
+    push_error(result.get_error())
+    return
+
+  var data = result.get_data()
+
+  build_items(data)
+
+  return config
+
+static func build_items(data: Dictionary) -> void:
+  var checked := ConfigSchema.validate(data)
+  if not checked.ok():
+    push_error(checked.error)
+    return
+
+  var errors := ConfigReferences.check(data)
+  if not errors.is_empty():
+    for error in errors:
+      push_error(error)
+    return
+
+  config = KorokConfig.from_dict(data)

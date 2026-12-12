@@ -200,6 +200,10 @@ body_part:
         label: Red Chevron
 
   nose:
+    # The player never picks a nose. Each face gets one as its default, in the
+    # body's color, so noses get no panel.
+    selectable: false
+
     # color is not listed under `properties` here because the body_part.nose
     # category already requires it. There is one greyscale texture, drawn in
     # the chosen color's tint, so color is a tint and not a variant.

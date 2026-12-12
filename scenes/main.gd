@@ -1,33 +1,6 @@
 extends Node2D
 
-var config: KorokConfig
-
 @onready var sections: VBoxContainer = $ScrollContainer/VBoxContainer
-
-func load_resources() -> void:
-  var text := FileAccess.get_file_as_string("res://config/korok.yaml")
-  var result := YAML.parse(text)
-  if result.has_error():
-    push_error(result.get_error())
-    return
-
-  var data = result.get_data()
-
-  build_items(data)
-
-func build_items(data: Dictionary) -> void:
-  var checked := ConfigSchema.validate(data)
-  if not checked.ok():
-    push_error(checked.error)
-    return
-
-  var errors := ConfigReferences.check(data)
-  if not errors.is_empty():
-    for error in errors:
-      push_error(error)
-    return
-
-  config = KorokConfig.from_dict(data)
 
 ## Every combination of values for the given properties, one dictionary for each
 ## If no properties are provided, it returns one empty combination
@@ -44,6 +17,8 @@ static func _value_combinations(properties: Array[KorokConfig.Property]) -> Arra
     combinations = extended
 
   return combinations
+
+var config: KorokConfig
 
 func _instances_to_options(instances: Array[KorokConfig.Instance]) -> Array[Option]:
   var options: Array[Option] = []
@@ -63,8 +38,7 @@ func _instances_to_options(instances: Array[KorokConfig.Instance]) -> Array[Opti
 
 # Called when the node enters the scene tree for the first time.
 func _ready() -> void:
-  load_resources()
-
+  config = KorokConfig.load_resources()
   print(JSON.stringify(config.to_dict(), "  "))
 
   # set up the collapsible sections to render the options
@@ -77,9 +51,15 @@ func _ready() -> void:
   # is picked, and the nose panel until a face is. Then drop this starting body.
   $Korok.set_body(body_options[0].instance, body_options[0].values)
 
+  # Only what the player can pick gets a panel. Noses are still in the config,
+  # because every face gets one put in automatically.
   for category in config.categories.values():
     var instances: Array[KorokConfig.Instance] = []
-    instances.assign(category.instances.values())
+    instances.assign(category.instances.values().filter(
+      func(instance: KorokConfig.Instance) -> bool: return instance.selectable))
+    if instances.is_empty():
+      continue
+
     add_section(category.label, _instances_to_options(instances), category.name)
 
   # TODO: rebuild the nose panel when $Korok emits `placed` for a face, so its
@@ -96,7 +76,10 @@ func add_section(title: String, options: Array[Option], _source: String) -> void
   panel.set_options(options)
   sections.add_child(panel)
 
-  # TODO: click handlers, so picking a tile updates the doll. Connect
-  # panel.option_selected to a function that calls $Korok.set_body for a body
-  # option and $Korok.place for anything else, both with option.instance and
-  # option.values.
+  panel.option_selected.connect(
+    func(option: Option) -> void:
+      if option.instance.category == "body":
+        $Korok.set_body(option.instance, option.values)
+      else:
+        $Korok.place(option.instance, option.values)
+  )

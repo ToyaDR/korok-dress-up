@@ -82,6 +82,7 @@ static func _shared_fields() -> Dictionary:
 		"tint": Z.string().non_empty().nullable(),
 		"texture": Z.string().non_empty().nullable(),
 		"slots": Z.dictionary(_slot()).nullable(),
+		"selectable": Z.boolean().nullable(),
 	}
 
 

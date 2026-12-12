@@ -10,14 +10,17 @@ extends Node2D
 ## the nose panel can show the new face's nose.
 signal placed(instance: KorokConfig.Instance, holder: KorokConfig.Instance)
 
+## Emitted after anything is removed, so the UI can follow along. For example,
+## the nose panel can show the new face's nose.
+signal removed(instance: KorokConfig.Instance, holder: KorokConfig.Instance)
 
 class Layer extends Sprite2D:
-	var instance: KorokConfig.Instance
-	var values: Dictionary
+  var instance: KorokConfig.Instance
+  var values: Dictionary
 
-	## False for something put in automatically as a slot's default. Defaults
-	## are not carried over to a new body, so they are made again from it.
-	var chosen: bool
+  ## False for something put in automatically as a slot's default. Defaults
+  ## are not carried over to a new body, so they are made again from it.
+  var chosen: bool
 
 
 var _body: Layer
@@ -26,133 +29,233 @@ var _body: Layer
 ## Swaps the body. Whatever the player placed on the old body moves to the new
 ## one, into the slot with the same name if the new body has it.
 func set_body(body: KorokConfig.Instance, values: Dictionary) -> void:
-	var carried: Array[Layer] = []
-	if _body != null:
-		for child in _body.get_children():
-			carried.append(child)
+  var carried: Array[Layer] = []
+  var existing_face: Layer
 
-		remove_child(_body)
-		_body.queue_free()
+  if _body != null:
+    for child in (_body.get_children() as Array[Layer]):
 
-	_body = _make_layer(body, values, null, null)
-	_body.name = "Body"
-	add_child(_body)
-	placed.emit(body, null)
+      if child.name != "nose":
+        carried.append(child)
 
-	for layer in carried:
-		_place_again(layer)
+      if child.name == "face":
+        existing_face = child
 
+    remove_child(_body)
+    _body.queue_free()
+
+  _body = _make_layer(body, values, null, null)
+  _body.name = "Body"
+  _body.chosen = true
+  add_child(_body)
+  placed.emit(body, null)
+
+  # Nose that matches body colour should be handled by the defaults of a new face
+  # we construct below or by _place_again of existing face
+  remove(body, "nose")
+
+  # Make sure we start with a face
+  if not existing_face:
+    var face: KorokConfig.Instance = _face_from_body(body)
+    place(face, _values_from_body(face))
+
+  for layer in carried:
+    _place_again(layer)
+
+func _get_color(instance: KorokConfig.Instance) -> String:
+  var color_i = instance.properties.find(
+    func(property):
+      return property.name == "color"
+  )
+
+  if color_i == -1:
+    return "idk"
+
+  return instance.properties[color_i].name
+
+func _face_from_body(body: KorokConfig.Instance) -> KorokConfig.Instance:
+  var _config = KorokConfig.load_resources()
+  var faces: Array[KorokConfig.Instance] = _config.instances_for(body.slots["face"])
+
+  return faces[0]
+
+func _nose_from_face(face: KorokConfig.Instance, body_color: String) -> KorokConfig.Instance:
+  var _config = KorokConfig.load_resources()
+  var noses: Array[KorokConfig.Instance] = _config.instances_for(face.slots["nose"])
+
+  var matching_body_color = func(nose):
+    var nose_color = _get_color(nose)
+    return nose_color == body_color
+
+  var i = noses.find(matching_body_color)
+
+  if i == -1:
+    return noses[0]
+
+  return noses[i]
 
 ## Puts the instance in a slot that accepts it: the preferred slot if there is
 ## one by that name, otherwise the first empty one, otherwise the first one.
 ## Returns null before a body is set, or when nothing has a slot for it.
 func place(instance: KorokConfig.Instance, values: Dictionary, preferred_slot := "", chosen := true) -> Layer:
-	if _body == null:
-		return null
+  if _body == null:
+    return null
 
-	var spot := _find_slot(instance.category, preferred_slot)
-	if spot.is_empty():
-		return null
+  var placement := _find_slot_placement(instance.category, preferred_slot)
+  if not Placement.exists(placement):
+    return null
 
-	var holder: Layer = spot.holder
-	var slot: KorokConfig.Slot = spot.slot
-	var old := holder.get_node_or_null(NodePath(slot.name))
-	if old != null:
-		holder.remove_child(old)
-		old.queue_free()
+  var holder := placement.holder
+  var slot := placement.slot
 
-	var layer := _make_layer(instance, values, holder, slot)
-	layer.chosen = chosen
-	holder.add_child(layer)
-	placed.emit(instance, holder.instance)
+  var old := holder.get_node_or_null(NodePath(slot.name))
+  if old != null:
+    holder.remove_child(old)
+    old.queue_free()
+    removed.emit(old, holder.instance)
 
-	for own_slot in instance.slots.values():
-		if own_slot.default != null:
-			place(own_slot.default, _values_from_body(own_slot.default), own_slot.name, false)
+  var layer := _make_layer(instance, values, holder, slot)
+  layer.chosen = chosen
+  holder.add_child(layer)
+  placed.emit(instance, holder.instance)
 
-	return layer
+  for own_slot in instance.slots.values():
+    if own_slot.default != null:
+      place(own_slot.default, _values_from_body(own_slot.default), own_slot.name, false)
+
+  return layer
+
+func remove(parent_instance: KorokConfig.Instance, slot_to_remove: String) -> Layer:
+  if _body == null:
+    return null
+
+  var placement := _find_slot_placement(parent_instance.category, slot_to_remove)
+
+  if not Placement.exists(placement):
+   return null
+
+  var holder: Layer = placement.holder
+  var slot: KorokConfig.Slot = placement.slot
+  var current_to_remove := holder.get_node_or_null(NodePath(slot.name))
+
+  if current_to_remove == null:
+    return null
+
+  holder.remove_child(current_to_remove)
+  current_to_remove.queue_free()
+
+  removed.emit(current_to_remove, holder.instance)
+
+  return current_to_remove
 
 
 ## Places a layer from the old body again, then whatever the player chose to
 ## put on it. Defaults are left out, since placing the layer makes them anew.
 func _place_again(old: Layer) -> void:
-	var slot_name := String(old.name)
-	if place(old.instance, old.values, slot_name, true) == null:
-		return
+  var slot_name := String(old.name)
+  if place(old.instance, old.values, slot_name, true) == null:
+    return
 
-	for child in old.get_children():
-		if child is Layer and child.chosen:
-			_place_again(child)
+  for child in old.get_children():
+    if child is Layer and child.chosen:
+      _place_again(child)
+
+
+class Placement:
+  var holder: Layer
+  var slot: KorokConfig.Slot
+
+  static var NIL := Placement.new()
+
+  func is_empty() -> bool:
+    return slot != null
+
+  static func exists(placement: Placement):
+    return placement != NIL
+
+  static func from_dict(data: Dictionary) -> Placement:
+    if not data.has("holder") and not data.has("slot"):
+      return NIL
+
+    assert(data.has("holder") and data.has("slot"), "Placement must have both holder and slot")
+
+    var placement := Placement.new()
+
+    placement.holder = data.holder
+    placement.slot = data.slot
+
+    return placement
 
 
 ## Every slot that accepts the category, on the body and on everything placed
-## on it, as { holder, slot }. Picks one as described on `place`.
-func _find_slot(category: String, preferred_slot: String) -> Dictionary:
-	var candidates: Array[Dictionary] = []
-	var to_visit: Array[Layer] = [_body]
-	while not to_visit.is_empty():
-		var layer: Layer = to_visit.pop_front()
-		for slot in layer.instance.slots.values():
-			if slot.accepts.has(category):
-				candidates.append({ "holder": layer, "slot": slot })
+## on it. Returns the preferred slot if there is one by that name, otherwise
+## the first empty one, otherwise the first one.
+func _find_slot_placement(category: String, preferred_slot: String) -> Placement:
+  var candidates: Array[Placement] = []
+  var to_visit: Array[Layer] = [_body]
+  while not to_visit.is_empty():
+    var layer: Layer = to_visit.pop_front()
+    for slot in layer.instance.slots.values():
+      if slot.accepts.has(category):
+        candidates.append(Placement.from_dict({ "holder": layer, "slot": slot }))
 
-		for child in layer.get_children():
-			if child is Layer:
-				to_visit.append(child)
+    for child in layer.get_children():
+      if child is Layer:
+        to_visit.append(child)
 
-	for candidate in candidates:
-		if candidate.slot.name == preferred_slot:
-			return candidate
+  for candidate in candidates:
+    if candidate.slot.name == preferred_slot:
+      return candidate
 
-	for candidate in candidates:
-		if not candidate.holder.has_node(NodePath(candidate.slot.name)):
-			return candidate
+  for candidate in candidates:
+    if not candidate.holder.has_node(NodePath(candidate.slot.name)):
+      return candidate
 
-	return {} if candidates.is_empty() else candidates[0]
+  return Placement.NIL if candidates.is_empty() else candidates[0]
 
 
 ## A default picks up whatever values the body has for its properties, so the
 ## nose starts out the body's color.
 func _values_from_body(instance: KorokConfig.Instance) -> Dictionary:
-	var values := {}
-	for property in instance.choices():
-		if _body.values.has(property.name):
-			values[property.name] = _body.values[property.name]
+  var values := {}
+  for property in instance.choices():
+    if _body.values.has(property.name):
+      values[property.name] = _body.values[property.name]
 
-	return values
+  return values
 
 
 func _make_layer(instance: KorokConfig.Instance, values: Dictionary, holder: Layer, slot: KorokConfig.Slot) -> Layer:
-	var layer := Layer.new()
-	layer.instance = instance
-	layer.values = values
+  var layer := Layer.new()
+  layer.instance = instance
+  layer.values = values
 
-	var picture_values := values.duplicate()
-	picture_values["body"] = instance.id if _body == null else _body.instance.id
-	if holder != null:
-		picture_values["holder"] = holder.instance.id
+  var picture_values := values.duplicate()
+  picture_values["body"] = instance.id if _body == null else _body.instance.id
+  if holder != null:
+    picture_values["holder"] = holder.instance.id
 
-	layer.texture = load(instance.texture_path(picture_values))
-	layer.self_modulate = instance.tint_for(values)
-	if slot == null:
-		return layer
+  layer.texture = load(instance.texture_path(picture_values))
+  layer.self_modulate = instance.tint_for(values)
+  if slot == null:
+    return layer
 
-	layer.name = slot.name
-	layer.z_index = slot.z
+  layer.name = slot.name
+  layer.z_index = slot.z
 
-	# Most art is drawn already in place on the full canvas, so it lines up
-	# with the body at the same origin. A slot with a position, like a hand,
-	# places a cropped item there instead, turning it around its grip.
-	# TODO: faces are now one set for every body, so they no longer sit right
-	# on the flying body. Give each body's face slot a position and rotation,
-	# and place faces the way hands place items.
-	if slot.has_position and instance.has_grip and layer.texture != null:
-		layer.centered = false
-		layer.offset = -instance.grip * layer.texture.get_size()
-		layer.position = slot.position - _body.texture.get_size() / 2
-		layer.rotation_degrees = slot.rotation
+  # Most art is drawn already in place on the full canvas, so it lines up
+  # with the body at the same origin. A slot with a position, like a hand,
+  # places a cropped item there instead, turning it around its grip.
+  # TODO: faces are now one set for every body, so they no longer sit right
+  # on the flying body. Give each body's face slot a position and rotation,
+  # and place faces the way hands place items.
+  if slot.has_position and instance.has_grip and layer.texture != null:
+    layer.centered = false
+    layer.offset = -instance.grip * layer.texture.get_size()
+    layer.position = slot.position - _body.texture.get_size() / 2
+    layer.rotation_degrees = slot.rotation
 
-	return layer
+  return layer
 
 
 # design thoughts
