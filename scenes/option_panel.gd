@@ -1,6 +1,12 @@
 ### Grid-based panel for selecting specific options
 class_name OptionPanel extends FoldableContainer
 
+## Minimum tile size. Tiles widen to fill each row.
+const TILE_SIZE := 140
+const GAP := 12
+const PADDING := 20
+const FONT_SIZE := 24
+
 ### Just a consistent tile for the grid
 class OptionTile extends TextureButton:
   signal chosen(option: Option)
@@ -27,7 +33,7 @@ class OptionTile extends TextureButton:
     ignore_texture_size = true
     stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
     mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-    custom_minimum_size = Vector2(180, 180)
+    custom_minimum_size = Vector2(OptionPanel.TILE_SIZE, OptionPanel.TILE_SIZE)
     tooltip_text = option.label
 
     pressed.connect(func() -> void: chosen.emit(option))
@@ -35,29 +41,39 @@ class OptionTile extends TextureButton:
   func _make_custom_tooltip(_for_text: String) -> Object:
     var label := Label.new()
     label.text = option.label
-    label.add_theme_font_size_override("font_size", 32)
+    label.add_theme_font_size_override("font_size", OptionPanel.FONT_SIZE)
     return label
 
 
 ### A signal that emits the information of any selected option
 signal option_selected(option: Option)
 
-var grid := GridContainer.new()
+var grid := HFlowContainer.new()
 
 func _init() -> void:
-  grid.columns = 5
-  grid.add_theme_constant_override("h_separation", 16)
-  grid.add_theme_constant_override("v_separation", 16)
-  add_theme_font_size_override("font_size", 32)
+  grid.add_theme_constant_override("h_separation", GAP)
+  grid.add_theme_constant_override("v_separation", GAP)
+  grid.resized.connect(_fit_tiles)
+  add_theme_font_size_override("font_size", FONT_SIZE)
 
   mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 
   var style := StyleBoxFlat.new()
   style.bg_color = Color("dddddd")
-  style.set_content_margin_all(32)
+  style.set_content_margin_all(PADDING)
   add_theme_stylebox_override("panel", style)
 
   add_child(grid)
+
+
+## Widens tiles so each row spans the panel. A GridContainer can't shrink
+## below its fixed columns, so the window couldn't narrow.
+func _fit_tiles() -> void:
+  var width := grid.size.x
+  var columns := maxi(1, floori((width + GAP) / (TILE_SIZE + GAP)))
+  var tile_width := floorf((width - GAP * (columns - 1)) / columns)
+  for tile in grid.get_children():
+    tile.custom_minimum_size = Vector2(tile_width, TILE_SIZE)
 
 ### Sets the options for the panel, clearing out any existing tiles first
 func set_options(options: Array[Option]) -> void:
@@ -69,6 +85,8 @@ func set_options(options: Array[Option]) -> void:
     var tile := OptionTile.new(option)
     tile.chosen.connect(_on_tile_chosen)
     grid.add_child(tile)
+
+  _fit_tiles()
 
 func _on_tile_chosen(option: Option) -> void:
   option_selected.emit(option)

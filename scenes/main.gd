@@ -1,6 +1,6 @@
-extends Node2D
+extends Control
 
-@onready var sections: VBoxContainer = $ScrollContainer/VBoxContainer
+@onready var sections: VBoxContainer = %Sections
 
 ## Every combination of values for the given properties, one dictionary for each
 ## If no properties are provided, it returns one empty combination
@@ -49,9 +49,9 @@ func _ready() -> void:
 
   # TODO: collapse or disable the face, nose and held item panels until a body
   # is picked, and the nose panel until a face is. Then drop this starting body.
-  $Korok.set_body(body_options[0].instance, body_options[0].values)
+  %Korok.set_body(body_options[0].instance, body_options[0].values)
 
-  KorokLog.info("korok starts as:\n" + $Korok.describe())
+  KorokLog.info("korok starts as:\n" + %Korok.describe())
 
   # Only what the player can pick gets a panel. Noses are still in the config,
   # because every face gets one put in automatically.
@@ -64,7 +64,7 @@ func _ready() -> void:
 
     add_section(category.label, _instances_to_options(instances), category.name)
 
-  # TODO: rebuild the nose panel when $Korok emits `placed` for a face, so its
+  # TODO: rebuild the nose panel when %Korok emits `placed` for a face, so its
   # tiles show that face's nose and not the first face's.
 
 # Called every frame. 'delta' is the elapsed time since the previous frame.
@@ -82,9 +82,9 @@ func add_section(title: String, options: Array[Option], _source: String) -> void
     func(option: Option) -> void:
       KorokLog.info("picked %s %s" % [option.instance.id, option.values])
       if option.instance.category == "body":
-        $Korok.set_body(option.instance, option.values)
+        %Korok.set_body(option.instance, option.values)
       else:
-        $Korok.place(option.instance, option.values)
+        %Korok.place(option.instance, option.values)
 
-      KorokLog.info("korok is now:\n" + $Korok.describe())
+      KorokLog.info("korok is now:\n" + %Korok.describe())
   )
