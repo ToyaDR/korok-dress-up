@@ -243,19 +243,28 @@ func _make_layer(instance: KorokConfig.Instance, values: Dictionary, holder: Lay
   layer.name = slot.name
   layer.z_index = slot.z
 
-  # Most art is drawn already in place on the full canvas, so it lines up
-  # with the body at the same origin. A slot with a position, like a hand,
-  # places a cropped item there instead, turning it around its grip.
-  # TODO: faces are now one set for every body, so they no longer sit right
-  # on the flying body. Give each body's face slot a position and rotation,
-  # and place faces the way hands place items.
-  if slot.has_position and instance.has_grip and layer.texture != null:
-    layer.centered = false
-    layer.offset = -instance.grip * layer.texture.get_size()
-    layer.position = slot.position - _body.texture.get_size() / 2
-    layer.rotation_degrees = slot.rotation
+  # A hand puts a held item's grip on its position, and a face slot puts the
+  # face's painted middle there.
+  if slot.has_position and instance.anchor() != null:
+    _put_on_slot(layer, slot, instance.anchor())
+    return layer
 
+  # Anything else, like a nose, is painted on the same canvas as its holder,
+  # so it copies the holder's offset to line up with it.
+  layer.centered = holder.centered
+  layer.offset = holder.offset
   return layer
+
+
+## Draws the layer with the anchor's point on the slot's position, turned and
+## scaled around that point. The art is already painted turned by the
+## anchor's rotation, so that comes off the slot's rotation.
+func _put_on_slot(layer: Layer, slot: KorokConfig.Slot, anchor: KorokConfig.Anchor) -> void:
+  layer.centered = false
+  layer.offset = -anchor.point
+  layer.position = slot.position - _body.texture.get_size() / 2
+  layer.rotation_degrees = slot.rotation - anchor.rotation
+  layer.scale = Vector2.ONE * layer.instance.scale
 
 
 # design thoughts

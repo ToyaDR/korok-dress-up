@@ -28,8 +28,18 @@ property:
       lightgreen: "#defc9c"
 
   # A property with a `type` is set on each instance and never changes.
+  #
+  # An anchor is a `point` on the canvas and how far the art is painted turned
+  # there, as `rotation` in degrees clockwise. A slot with a `position` puts
+  # the point there and turns the art until it is at the slot's `rotation`.
+
+  # Where a hand holds a held item.
   grip:
-    type: point
+    type: anchor
+
+  # Where a face's middle is painted.
+  orientation:
+    type: anchor
 
 # A category is a kind of thing. Categories are listed here so slots can say
 # which kinds they accept.
@@ -38,6 +48,7 @@ category:
   # The name is the path to the entry: this one is `face` under `body_part`.
   body_part.face:
     label: Face
+    properties: [orientation]
 
   body_part.nose:
     label: Nose
@@ -73,9 +84,12 @@ body:
           # Draw order, counted up from the body. Higher is drawn on top.
           z: 1
 
-          # Where a dragged face has to be dropped to land in this slot. The
-          # slot has no `position` because face art is already placed on the
-          # canvas for this body.
+          # The face's middle goes on `position`, and `rotation` turns the
+          # face around it, in degrees clockwise.
+          position: [535, 740]
+          rotation: 0
+
+          # Where a dragged face has to be dropped to land in this slot.
           drop_zone:
             center: [535, 740]
             radius: 170
@@ -86,9 +100,9 @@ body:
           accepts: [item.held]
           z: 2
 
-          # The hand decides where a held item is drawn. The item's grip goes
-          # on `position`, and `rotation` turns the item around that point, in
-          # degrees clockwise.
+          # The hand decides where a held item is drawn. The item's grip point
+          # goes on `position`, and the item is turned around that point until
+          # it is at `rotation`, in degrees clockwise.
           position: [700, 900]
           rotation: 0
           drop_zone:
@@ -110,6 +124,8 @@ body:
         face:
           accepts: [body_part.face]
           z: 1
+          position: [535, 740]
+          rotation: 0
           drop_zone:
             center: [540, 735]
             radius: 170
@@ -138,6 +154,8 @@ body:
         face:
           accepts: [body_part.face]
           z: 1
+          position: [436, 678]
+          rotation: -27
           drop_zone:
             center: [410, 665]
             radius: 170
@@ -166,6 +184,12 @@ body_part:
     # the gap.
     texture: "koroks/faces/{id}/face.png"
 
+    # Faces are painted upright, centered on the standing body's face spot.
+    # A face painted somewhere else gives its own orientation.
+    orientation:
+      point: [535, 740]
+      rotation: 0
+
     # A body part can have slots of its own. Every face has a nose slot.
     slots:
       nose:
@@ -178,7 +202,6 @@ body_part:
         # Counted up from the face, so the nose is drawn one layer above it.
         z: 1
 
-    # A face needs nothing of its own, so each entry is empty.
     instances:
       green-butterfly:
         label: Green Butterfly
@@ -223,16 +246,19 @@ item:
     instances:
       berry-branch:
         label: Berry Branch
-        # One texture, drawn upright and cropped to the item. It has no
-        # variants because the hand holding it decides where it is drawn.
+        # Painted in place on the full canvas, in the hands-up body's left
+        # hand. The hand holding it moves and turns it from there.
         texture: "koroks/accessories/berry-branch-left.png"
 
-        # The point in the texture that goes on the hand, as a fraction of the
-        # texture's width and height. [0.5, 1.0] is the middle of the bottom
-        # edge.
-        grip: [0.5, 1.0]
+        # The end of the stick.
+        grip:
+          point: [650, 890]
+          rotation: 33
 
       leaf-fan:
         label: Leaf Fan
+        # Painted in the flying body's left hand.
         texture: "koroks/accessories/leaf-fan.png"
-        grip: [0.5, 1.0]
+        grip:
+          point: [610, 760]
+          rotation: 3

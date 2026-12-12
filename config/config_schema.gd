@@ -82,8 +82,20 @@ static func _shared_fields() -> Dictionary:
 		"tint": Z.string().non_empty().nullable(),
 		"texture": Z.string().non_empty().nullable(),
 		"slots": Z.dictionary(_slot()).nullable(),
+		"grip": _anchor().nullable(),
+		"orientation": _anchor().nullable(),
+		"scale": _number().nullable(),
 		"selectable": Z.boolean().nullable(),
 	}
+
+
+# A point on the canvas and how far the art is painted turned there. Used by
+# a held item's grip and a face's orientation.
+static func _anchor() -> Zodot:
+	return Z.schema({
+		"point": Point.new(),
+		"rotation": _number().nullable(),
+	})
 
 
 static func _group() -> Zodot:
@@ -94,7 +106,6 @@ static func _group() -> Zodot:
 
 static func _instance() -> Zodot:
 	var fields := _shared_fields()
-	fields["grip"] = Point.new().nullable()
 	fields["label"] = Z.string().non_empty().nullable()
 	return Z.schema(fields)
 

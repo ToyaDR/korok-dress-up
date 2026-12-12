@@ -295,6 +295,25 @@ class Slot:
     return plain
 
 
+## A position point and rotation angle in degrees.
+## A held item's grip and a face's orientation are both an Anchor.
+class Anchor:
+  ## In canvas pixels.
+  var point: Vector2
+
+  ## Degrees clockwise from upright.
+  var rotation: float
+
+  static func from_dict(data: Dictionary) -> Anchor:
+    var anchor := Anchor.new()
+    anchor.point = KorokConfig.to_vector(data.point)
+    anchor.rotation = data.get("rotation", 0)
+    return anchor
+
+  func to_dict() -> Dictionary:
+    return { "point": KorokConfig.from_vector(point), "rotation": rotation }
+
+
 class Instance:
   var id: String
 
@@ -320,9 +339,15 @@ class Instance:
   ## Slot name to Slot.
   var slots: Dictionary[String, Slot] = {}
 
-  ## Only held items have a grip.
-  var has_grip: bool
-  var grip: Vector2
+  ## Where a hand holds a held item. Null for everything else.
+  var grip: Anchor
+
+  ## Where a face's middle is painted. Null for everything else.
+  var orientation: Anchor
+
+  ## How much bigger or smaller to draw the instance when it is placed on a
+  ## slot's position.
+  var scale: float = 1.0
 
   ## False when the player never picks it, like a nose, which only ever
   ## arrives as a face's default. It gets no tile in the picker panels.
@@ -378,10 +403,13 @@ class Instance:
     for slot_name in slot_data:
       instance.slots[slot_name] = Slot.from_dict(slot_name, slot_data[slot_name])
 
-    instance.has_grip = fields.has("grip")
-    if instance.has_grip:
-      instance.grip = KorokConfig.to_vector(fields.grip)
+    if fields.has("grip"):
+      instance.grip = Anchor.from_dict(fields.grip)
 
+    if fields.has("orientation"):
+      instance.orientation = Anchor.from_dict(fields.orientation)
+
+    instance.scale = fields.get("scale", 1.0)
     instance.selectable = fields.get("selectable", true)
 
     return instance
@@ -395,8 +423,14 @@ class Instance:
       "texture": texture,
       "slots": KorokConfig.to_dicts(slots),
     }
-    if has_grip:
-      plain["grip"] = KorokConfig.from_vector(grip)
+    if grip != null:
+      plain["grip"] = grip.to_dict()
+
+    if orientation != null:
+      plain["orientation"] = orientation.to_dict()
+
+    if scale != 1.0:
+      plain["scale"] = scale
 
     if not selectable:
       plain["selectable"] = false
@@ -405,6 +439,15 @@ class Instance:
       plain["tint"] = tint.name
 
     return plain
+
+  ## The anchor a slot with a position places this instance by: a held item's
+  ## grip or a face's orientation. Null when it has neither.
+  func anchor() -> Anchor:
+    if grip != null:
+      return grip
+
+    return orientation
+
 
 static var config: KorokConfig
 
